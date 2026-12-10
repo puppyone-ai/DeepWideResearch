@@ -130,6 +130,8 @@ TAVILY_API_KEY=your_tavily_key
 ```
 
 > You can obtain the Tavily and Exa API keys from their official sites: [Tavily](https://www.tavily.com/) and [Exa](https://exa.ai/).
+>
+> Optional: set `FLOO_KEY` to also register the [Floo](https://getfloo.com/docs/guides/mcp) MCP server, which lets the agent build and run production web apps (hosting, Postgres, auth, scheduled jobs and storage).
 
 3. Set up the environment:
 

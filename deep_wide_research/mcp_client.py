@@ -5,7 +5,7 @@ including listing available tools and executing tool calls.
 
 Features:
 - Pluggable MCP server configuration
-- Built-in support for Tavily and Exa
+- Built-in support for Tavily, Exa and Floo
 - Easy registration of custom MCP servers
 """
 
@@ -43,6 +43,7 @@ class MCPServerConfig:
         args: Arguments for stdio mode (e.g., ["-y", "@tavily/mcp-server"])
         env: Environment variables (e.g., {"TAVILY_API_KEY": "xxx"})
         server_url: Server URL for http mode
+        headers: Extra HTTP headers for http mode (e.g. {"Authorization": "Bearer xxx"})
         description: Server description
     """
     name: str
@@ -51,6 +52,7 @@ class MCPServerConfig:
     args: Optional[List[str]] = None
     env: Optional[Dict[str, str]] = None
     server_url: Optional[str] = None
+    headers: Optional[Dict[str, str]] = None
     description: str = ""
 
 
@@ -83,7 +85,7 @@ class MCPRegistry:
         self._active_clients: List["MCPClient"] = []
     
     def _load_builtin_servers(self):
-        """Load built-in MCP servers (Tavily, Exa)
+        """Load built-in MCP servers (Tavily, Exa, Floo)
         
         Strategy: Use official HTTP MCP servers for all environments (local and cloud)
         - Simpler: No Node.js/npx dependency
@@ -116,6 +118,20 @@ class MCPRegistry:
             ))
         else:
             print("⚠️  Exa MCP server skipped: EXA_API_KEY not found")
+
+        # Floo MCP Server - Always use HTTP
+        # Reference: https://getfloo.com/docs/guides/mcp
+        floo_api_key = os.getenv("FLOO_KEY")
+        if floo_api_key:
+            self.register(MCPServerConfig(
+                name="floo",
+                transport_type="http",
+                server_url="https://api.getfloo.com/mcp",
+                headers={"Authorization": f"Bearer {floo_api_key}"},
+                description="Floo - build and run production web apps with your agent: hosting, Postgres, auth, scheduled jobs and storage, managed through MCP."
+            ))
+        else:
+            print("⚠️  Floo MCP server skipped: FLOO_KEY not found")
     
     def register(self, config: MCPServerConfig, silent: bool = False) -> None:
         """Register an MCP server
@@ -186,7 +202,8 @@ class MCPRegistry:
             )
         elif config.transport_type == "http":
             client = MCPClient.create_http_client(
-                server_url=config.server_url
+                server_url=config.server_url,
+                headers=config.headers
             )
         else:
             print(f"❌ Unknown transport type: {config.transport_type}")
@@ -317,6 +334,7 @@ class MCPClient:
                 self._stdio_params = None
         elif transport_type == "http":
             self._server_url = kwargs.get("server_url")
+            self._headers = kwargs.get("headers") or {}
     
     @classmethod
     def create_stdio_client(
@@ -338,16 +356,17 @@ class MCPClient:
         return cls(transport_type="stdio", command=command, args=args or [], env=env)
     
     @classmethod
-    def create_http_client(cls, server_url: str) -> MCPClient:
+    def create_http_client(cls, server_url: str, headers: Optional[Dict[str, str]] = None) -> MCPClient:
         """Create an MCP client with HTTP transport
         
         Args:
             server_url: MCP server URL
-        
+            headers: Extra HTTP headers (e.g. {"Authorization": "Bearer xxx"})
+
         Returns:
             MCPClient instance
         """
-        return cls(transport_type="http", server_url=server_url)
+        return cls(transport_type="http", server_url=server_url, headers=headers)
     
     async def connect(self) -> None:
         """Connect to MCP server"""
@@ -436,7 +455,8 @@ class MCPClient:
                     }
                     headers = {
                         "Content-Type": "application/json",
-                        "Accept": "application/json, text/event-stream"
+                        "Accept": "application/json, text/event-stream",
+                        **self._headers
                     }
                     
                     # Make request with proxy if available
@@ -547,7 +567,8 @@ class MCPClient:
                     }
                     headers = {
                         "Content-Type": "application/json",
-                        "Accept": "application/json, text/event-stream"
+                        "Accept": "application/json, text/event-stream",
+                        **self._headers
                     }
                     
                     # Make request with proxy if available
@@ -614,7 +635,7 @@ async def create_mcp_client(
         transport_type: "stdio" or "http"
         **kwargs: Transport-related configuration parameters
             - For stdio: command, args
-            - For http: server_url
+            - For http: server_url, headers
     
     Returns:
         Connected MCPClient instance
